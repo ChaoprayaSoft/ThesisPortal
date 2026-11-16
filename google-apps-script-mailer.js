@@ -66,12 +66,15 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // Send email via MailApp (natively supports 4-byte UTF-8 emojis and international scripts)
+    // Send email via MailApp with explicit replyTo directing all replies to dead-end no-reply
+    // (Note: We do NOT use noReply: true because Google Workspace ignores replyTo when noReply is active,
+    // and Google would otherwise route replies via 3_o3yagw... back to your inbox).
     MailApp.sendEmail({
       to: to,
       subject: subject,
       htmlBody: html,
-      name: "ThesisPortal System"
+      name: "ThesisPortal System (No-Reply)",
+      replyTo: "no-reply@cit.kmutnb.ac.th"  // Forces any reply or auto-reply to drop/bounce away from your personal inbox
     });
 
     return ContentService.createTextOutput(JSON.stringify({
@@ -98,7 +101,8 @@ function testMail() {
     to: email,
     subject: "[ThesisPortal] Authorization Test 🎓",
     htmlBody: "<p>MailApp permission is granted! Emojis and Thai work: ทดสอบ 🎓🚀</p>",
-    name: "ThesisPortal System"
+    name: "ThesisPortal System (No-Reply)",
+    replyTo: "no-reply@cit.kmutnb.ac.th"
   });
   Logger.log("✅ MailApp permission authorized successfully!");
 }

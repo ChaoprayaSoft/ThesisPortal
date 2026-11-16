@@ -41,6 +41,8 @@ export interface ThesisData {
   currentStage: number; // 0=Adv, 1=Comm, 2=Chair, 3=Sign.Adv, 4=Sign.Comm, 5=Sign.Chair, 6=Graduate
   createdAt: number;
   statusUpdatedAt?: number;
+  studentReminderSentAt?: number;
+  lastLecturerReminderSentAt?: number;
   deadlines?: {
     advisor?: number | null;
     committee?: number | null;

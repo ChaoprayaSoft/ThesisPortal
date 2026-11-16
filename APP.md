@@ -374,12 +374,10 @@ System configuration and global templates:
 Located at `/api/cron/reminders`, this automated route runs via Vercel Cron:
 * Scans all active theses in non-graduated states.
 * Determines if a thesis has been waiting in a specific approval state for **more than 4 days** (96 hours).
-* Dispatches HTML reminder emails via **Google Apps Script (Gmail)** or Resend directly to the pending party:
-  * Advisor when pending advisor review or signature.
-  * Unapproved Committee members when pending committee review or signature.
-  * Chairperson when pending chairperson review or signature.
-  * Students when a thesis is placed in `Revise` or `Preparing` stage.
-  * Equipment Checker when an equipment inspection is pending.
+* **Delivery Cadence**:
+  * **Lecturers (Advisor, Committee, Chairperson, Equipment Checker)**: Dispatches reminder after 4 days of inactivity, repeating **once every 3 days** (72 hours) if still pending via `lastLecturerReminderSentAt`.
+  * **Students**: Dispatches **only once** per status period (`Revise` or `Preparing`) via `studentReminderSentAt`.
+* Dispatches HTML reminder emails via **Google Apps Script (Gmail)** or Resend directly to the pending party.
 
 ### 8.6 Field-Specific Important Notes
 Different engineering and academic fields often have distinct submission guidelines, templates, and laboratory requirements. The system stores separate rich-text instructions for each field:
@@ -397,6 +395,7 @@ Different engineering and academic fields often have distinct submission guideli
 
 ### 8.8 Email Dispatch Engine (Google Apps Script / Resend)
 * **Google Apps Script Web App**: Dispatches email notifications directly from `prasertsak.t@cit.kmutnb.ac.th` using `MailApp.sendEmail()`, ensuring university-internal email delivery without spam classification and providing a 1,500 emails/day quota.
+* **No-Reply Delivery & Header Routing**: Dispatches messages with `name: "ThesisPortal System (No-Reply)"` and explicit `replyTo: "no-reply@cit.kmutnb.ac.th"` (omitting Google's internal `noReply: true` to prevent Google Workspace from capturing and forwarding replies via `3_o3yagw...` tokens back into the sender's mailbox). All notification emails automatically include a standardized system footer instructing recipients not to reply directly.
 * **Parallel & Non-blocking Dispatch**: All multi-recipient notifications (student groups and committee panels) are dispatched in parallel via `Promise.allSettled`, reducing submission latency to 3–4 seconds and preventing Vercel serverless function timeouts.
 * **Network Timeout & Resilience**: HTTP requests to Google Apps Script include an 8-second abort signal (`AbortSignal.timeout(8000)`) with isolated error boundaries, ensuring that network hiccups or mail latency never crash core review workflows or show erroneous failure modals to lecturers.
 * **Security Secret Token**: Secured via `GOOGLE_APPS_SCRIPT_SECRET` shared passphrase to prevent unauthorized usage of the Web App endpoint.
