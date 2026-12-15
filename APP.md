@@ -206,10 +206,10 @@ stateDiagram-v2
 | Stage Index | Stage Display Name | Reviewer | Next Transition |
 | :---: | :--- | :--- | :--- |
 | **0** | `Advisor` | Primary Thesis Advisor | Moves to Stage 1 upon approval |
-| **1** | `Committee` | 1 or more Committee Members | Moves to Stage 2 once **all** committee members approve |
+| **1** | `Committee` | 1 or more Committee Members (sequentially: `#1`, `#2`, ...) | Moves to Stage 2 once **all** committee members approve |
 | **2** | `Chairperson` | Defense Chairperson | Moves to Stage 3; triggers equipment clearance check |
 | **3** | `Sign. Advisor` | Primary Thesis Advisor | Moves to Stage 4 upon signature |
-| **4** | `Sign. Committee` | Committee Members | Moves to Stage 5 once **all** members sign |
+| **4** | `Sign. Committee` | Committee Members (sequentially: `#1`, `#2`, ...) | Moves to Stage 5 once **all** members sign |
 | **5** | `Sign. Chairperson` | Defense Chairperson | Moves to Stage 6 (Graduate) upon signature |
 | **6** | `Graduate` | *Finalized* | Academic requirements completed |
 
@@ -336,7 +336,7 @@ System configuration and global templates:
 * **Field-Specific Important Note**: Dynamic floating modal containing guidance and formatting templates tailored to the student's field of study.
 
 ### 8.3 Lecturer Review Portal (`/lecturer`)
-* **Role-Adaptive Switcher**: Allows lecturers to switch perspectives seamlessly when they hold multiple roles across different theses (e.g., Advisor on Thesis A, Committee Member on Thesis B, Chairperson on Thesis C).
+* **Role-Adaptive Switcher & Sequential Committee Order**: Allows lecturers to switch perspectives seamlessly when they hold multiple roles across different theses (e.g., Advisor on Thesis A, Committee Member on Thesis B, Chairperson on Thesis C). For multi-member committees, roles are numbered (`Committee #1`, `Committee #2`, etc.) in **All Assigned Theses**, **Action Required** only surfaces the thesis to the committee member whose turn is currently active, and approving hands off email notification to the next committee member in sequence.
 * **Review Workspace**:
   * Quick-access links to student submissions.
   * Comment templates dropdown for one-click insertion of common review notes.
@@ -377,7 +377,7 @@ Located at `/api/cron/reminders`, this automated route runs via Vercel Cron:
 * **Delivery Cadence**:
   * **Lecturers (Advisor, Committee, Chairperson, Equipment Checker)**: Dispatches reminder after 4 days of inactivity, repeating **once every 3 days** (72 hours) if still pending via `lastLecturerReminderSentAt`.
   * **Students**: Dispatches **only once** per status period (`Revise` or `Preparing`) via `studentReminderSentAt`.
-* Dispatches HTML reminder emails via **Google Apps Script (Gmail)** or Resend directly to the pending party.
+* Dispatches HTML reminder emails via **Google Apps Script (Gmail)** or Resend directly to the active pending party (for multi-member committees, only the currently pending `Committee #N` member in sequence is notified).
 
 ### 8.6 Field-Specific Important Notes
 Different engineering and academic fields often have distinct submission guidelines, templates, and laboratory requirements. The system stores separate rich-text instructions for each field:
