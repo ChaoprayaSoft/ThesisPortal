@@ -267,15 +267,15 @@ export default function StudentDashboard() {
               html: `<p>Student <b>${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}</b> has submitted materials for <b>${thesis.title}</b> and it is now pending your review/signature.</p>${linksHtml}<p>Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a>.</p>`
             });
           } else if ((thesis.currentStage === 1 || thesis.currentStage === 4) && thesis.lecturerUids?.committees) {
-            await Promise.allSettled(
-              thesis.lecturerUids.committees.map(comm =>
-                sendNotificationEmail({
-                  to: comm,
-                  subject: `Thesis Materials Updated: ${thesis.title}`,
-                  html: `<p>Student <b>${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}</b> has submitted materials for <b>${thesis.title}</b>.</p>${linksHtml}<p>It is currently pending your review/signature. Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a>.</p>`
-                })
-              )
-            );
+            const completed = thesis.currentStage === 1 ? (thesis.committeeApprovals || []) : (thesis.committeeSignApprovals || []);
+            const nextCommittee = thesis.lecturerUids.committees.find(c => !completed.includes(c));
+            if (nextCommittee) {
+              await sendNotificationEmail({
+                to: nextCommittee,
+                subject: `Thesis Materials Updated: ${thesis.title}`,
+                html: `<p>Student <b>${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}</b> has submitted materials for <b>${thesis.title}</b>.</p>${linksHtml}<p>It is currently pending your review/signature. Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a>.</p>`
+              });
+            }
           } else if ((thesis.currentStage === 2 || thesis.currentStage === 5) && thesis.lecturerUids?.chairperson) {
             await sendNotificationEmail({
               to: thesis.lecturerUids.chairperson,
@@ -370,10 +370,12 @@ export default function StudentDashboard() {
             })
           );
         } else if ((thesis.currentStage === 1 || thesis.currentStage === 4) && thesis.lecturerUids?.committees) {
-          for (const comm of thesis.lecturerUids.committees) {
+          const completed = thesis.currentStage === 1 ? (thesis.committeeApprovals || []) : (thesis.committeeSignApprovals || []);
+          const nextCommittee = thesis.lecturerUids.committees.find(c => !completed.includes(c));
+          if (nextCommittee) {
             cancelPromises.push(
               sendNotificationEmail({
-                to: comm,
+                to: nextCommittee,
                 subject: `Submission Cancelled: ${thesis.title}`,
                 html: `<p>Student <b>${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}</b> has cancelled their recent submission for <b>${thesis.title}</b>.</p>`
               })

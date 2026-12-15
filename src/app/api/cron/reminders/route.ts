@@ -70,13 +70,16 @@ export async function GET(request: Request) {
             lecturerNotified = true;
           } else if (thesis.status === "Pending Committee" && thesis.lecturerUids?.committees) {
             const alreadyApproved = thesis.committeeApprovals || [];
-            const remainingCommittees = thesis.lecturerUids.committees.filter(
+            const nextCommitteeIdx = thesis.lecturerUids.committees.findIndex(
               (email: string) => !alreadyApproved.includes(email)
             );
-            for (const email of remainingCommittees) {
+            if (nextCommitteeIdx !== -1) {
+              const roleLabel = thesis.lecturerUids.committees.length > 1
+                ? `Committee #${nextCommitteeIdx + 1}`
+                : "Committee Member";
               await sendReminder(
-                email,
-                "Committee Member",
+                thesis.lecturerUids.committees[nextCommitteeIdx],
+                roleLabel,
                 `The thesis <b>"${thesis.title}"</b> is pending your review and approval.`,
                 thesis.title
               );
@@ -84,13 +87,16 @@ export async function GET(request: Request) {
             }
           } else if (thesis.status === "Pending Sign. Committee" && thesis.lecturerUids?.committees) {
             const alreadySigned = thesis.committeeSignApprovals || [];
-            const remainingCommittees = thesis.lecturerUids.committees.filter(
+            const nextCommitteeIdx = thesis.lecturerUids.committees.findIndex(
               (email: string) => !alreadySigned.includes(email)
             );
-            for (const email of remainingCommittees) {
+            if (nextCommitteeIdx !== -1) {
+              const roleLabel = thesis.lecturerUids.committees.length > 1
+                ? `Committee #${nextCommitteeIdx + 1}`
+                : "Committee Member";
               await sendReminder(
-                email,
-                "Committee Member",
+                thesis.lecturerUids.committees[nextCommitteeIdx],
+                roleLabel,
                 `The thesis <b>"${thesis.title}"</b> is pending your signature.`,
                 thesis.title
               );

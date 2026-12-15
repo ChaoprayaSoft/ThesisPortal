@@ -270,17 +270,46 @@ export default function LecturerDashboard() {
             links: validLinks
           });
 
+          const emailPromises: Promise<any>[] = [];
+
           if (activeWorkspace.thesis.studentUids?.length > 0) {
-            try {
-              await Promise.allSettled(
-                activeWorkspace.thesis.studentUids.map(sEmail =>
-                  sendNotificationEmail({
-                    to: sEmail,
-                    subject: `Thesis Approved by ${activeWorkspace.role}`,
-                    html: `<p>Your thesis <b>${activeWorkspace.thesis.title}</b> has been approved by your ${activeWorkspace.role} (${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}).</p><p>Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a> to view the updated status.</p>`
-                  })
-                )
+            for (const sEmail of activeWorkspace.thesis.studentUids) {
+              emailPromises.push(
+                sendNotificationEmail({
+                  to: sEmail,
+                  subject: `Thesis Approved by ${activeWorkspace.role}`,
+                  html: `<p>Your thesis <b>${activeWorkspace.thesis.title}</b> has been approved by your ${activeWorkspace.role} (${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}).</p><p>Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a> to view the updated status.</p>`
+                })
               );
+            }
+          }
+
+          if (activeWorkspace.role.startsWith("Committee") && activeWorkspace.thesis.lecturerUids?.committees?.length > 1) {
+            const isSignStage = activeWorkspace.thesis.status === "Pending Sign. Committee";
+            const existingApprovals = isSignStage
+              ? (activeWorkspace.thesis.committeeSignApprovals || [])
+              : (activeWorkspace.thesis.committeeApprovals || []);
+            const updatedApprovals = existingApprovals.includes(user.email)
+              ? existingApprovals
+              : [...existingApprovals, user.email];
+            const nextCommitteeIdx = activeWorkspace.thesis.lecturerUids.committees.findIndex(
+              c => !updatedApprovals.includes(c)
+            );
+            if (nextCommitteeIdx !== -1) {
+              const nextCommitteeEmail = activeWorkspace.thesis.lecturerUids.committees[nextCommitteeIdx];
+              emailPromises.push(
+                sendNotificationEmail({
+                  to: nextCommitteeEmail,
+                  subject: `Thesis Ready for Your ${isSignStage ? "Signature" : "Review"} (Committee #${nextCommitteeIdx + 1}): ${activeWorkspace.thesis.title}`,
+                  html: `<p><b>${activeWorkspace.role}</b> (${dbUser?.name_th || dbUser?.name_en || user.displayName || user.email}) has approved <b>${activeWorkspace.thesis.title}</b>.</p><p>It is now your turn as <b>Committee #${nextCommitteeIdx + 1}</b> to ${isSignStage ? "sign" : "review"} this thesis. Please <a href="https://thesis-portal-roan.vercel.app/?openExternalBrowser=1">log in to the Thesis Portal</a>.</p>`
+                })
+              );
+            }
+          }
+
+          if (emailPromises.length > 0) {
+            try {
+              await Promise.allSettled(emailPromises);
             } catch (e) {
               console.error("Failed to send thesis approved emails:", e);
             }
@@ -358,20 +387,32 @@ export default function LecturerDashboard() {
     const roles: string[] = [];
     if (t.lecturerUids.advisor === email && (t.status === "Pending Advisor" || t.status === "Pending Sign. Advisor")) roles.push("Advisor");
     const commIdx = t.lecturerUids.committees.indexOf(email);
-    if (commIdx !== -1 && (
-      (t.status === "Pending Committee" && !(t.committeeApprovals || []).includes(email)) ||
-      (t.status === "Pending Sign. Committee" && !(t.committeeSignApprovals || []).includes(email))
-    )) {
-      if (t.lecturerUids.committees.length > 1) {
-        roles.push(`Committee #${commIdx + 1}`);
-      } else {
-        roles.push("Committee");
+    if (commIdx !== -1) {
+      const isPendingReview = t.status === "Pending Committee";
+      const isPendingSign = t.status === "Pending Sign. Committee";
+      if (isPendingReview || isPendingSign) {
+        const completedList = isPendingReview ? (t.committeeApprovals || []) : (t.committeeSignApprovals || []);
+        const nextTurnIdx = t.lecturerUids.committees.findIndex(c => !completedList.includes(c));
+        if (commIdx === nextTurnIdx) {
+          roles.push(t.lecturerUids.committees.length > 1 ? `Committee #${commIdx + 1}` : "Committee");
+        }
       }
     }
     if (t.lecturerUids.chairperson === email && (t.status === "Pending Chairperson" || t.status === "Pending Sign. Chairperson")) roles.push("Chairperson");
     if (t.equipmentChecker === email && t.equipmentCheckStatus === "Requested") roles.push("Equipment Checker");
     
     return roles as any[];
+  };
+
+  const getAssignedRoles = (t: ThesisData, email: string): string[] => {
+    const roles: string[] = [];
+    if (t.lecturerUids.advisor === email) roles.push("Advisor");
+    const commIdx = t.lecturerUids.committees.indexOf(email);
+    if (commIdx !== -1) {
+      roles.push(t.lecturerUids.committees.length > 1 ? `Committee #${commIdx + 1}` : "Committee");
+    }
+    if (t.lecturerUids.chairperson === email) roles.push("Chairperson");
+    return roles;
   };
 
   const handleSaveDeadlines = async () => {
@@ -686,12 +727,11 @@ export default function LecturerDashboard() {
                 <tbody>
                   {theses
                     .filter(t => {
-                      const myRoles: string[] = [];
-                      if (t.lecturerUids.advisor === user?.email) myRoles.push("Advisor");
-                      if (t.lecturerUids.committees.includes(user?.email || "")) myRoles.push("Committee");
-                      if (t.lecturerUids.chairperson === user?.email) myRoles.push("Chairperson");
+                      const myRoles = getAssignedRoles(t, user?.email || "");
 
-                      if (roleFilter && !myRoles.includes(roleFilter)) return false;
+                      if (roleFilter && !myRoles.some(r => r === roleFilter || (roleFilter === "Committee" && r.startsWith("Committee")))) {
+                        return false;
+                      }
 
                       if (assignedSearch) {
                         const searchLower = assignedSearch.toLowerCase();
@@ -706,10 +746,7 @@ export default function LecturerDashboard() {
                       return true;
                     })
                     .map(t => {
-                      const myRoles = [];
-                      if (t.lecturerUids.advisor === user?.email) myRoles.push("Advisor");
-                      if (t.lecturerUids.committees.includes(user?.email || "")) myRoles.push("Committee");
-                      if (t.lecturerUids.chairperson === user?.email) myRoles.push("Chairperson");
+                      const myRoles = getAssignedRoles(t, user?.email || "");
 
                       const groupName = groupMap[t.groupId] || "-";
 
